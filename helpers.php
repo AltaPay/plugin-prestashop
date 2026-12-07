@@ -1780,25 +1780,41 @@ function markAltaPayCallbackRecord($record_id, $status = 1)
  *
  * @param string $url the URL to send the POST request to
  * @param array $data The data to be sent in the POST request. This should be an associative array.
+ *
+ * @return bool true if the request reached the server; failed attempts are logged and retried once
  */
 function sendAsyncPostRequest($url, $data)
 {
-    // Initialize cURL session
-    $ch = curl_init();
+    for ($attempt = 1; $attempt <= 2; ++$attempt) {
+        // Initialize cURL session
+        $ch = curl_init();
 
-    // Configure cURL options
-    curl_setopt($ch, CURLOPT_URL, $url);
-    curl_setopt($ch, CURLOPT_POST, 1);
-    curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, false);
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 1);  // Connection timeout in seconds
-    curl_setopt($ch, CURLOPT_TIMEOUT, 1);  // Request timeout in seconds
+        // Configure cURL options
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_POST, 1);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 1);  // Connection timeout in seconds
+        curl_setopt($ch, CURLOPT_TIMEOUT, 1);  // Request timeout in seconds
 
-    // Execute the cURL request
-    curl_exec($ch);
+        // Execute the cURL request
+        curl_exec($ch);
+        $errorNumber = curl_errno($ch);
+        $error = curl_error($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $connected = curl_getinfo($ch, CURLINFO_PRETRANSFER_TIME) > 0;
 
-    // Close the cURL session
-    curl_close($ch);
+        // Close the cURL session
+        curl_close($ch);
+        // A timeout after connecting means the request was sent and is still being processed
+        if (($errorNumber === 0 && $httpCode < 400) || ($errorNumber === 28 && $connected)) {
+            return true;
+        }
+
+        PrestaShopLogger::addLog("Async request to $url failed (attempt $attempt of 2), " . ($error ?: "HTTP $httpCode") . ', data: ' . json_encode($data), 3, null, 'altapay', null, true);
+    }
+
+    return false;
 }
 
 /**
