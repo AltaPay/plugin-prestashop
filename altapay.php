@@ -1843,6 +1843,7 @@ class ALTAPAY extends PaymentModule
             );
         }
         $this->smarty->assign('altapay_recurring_payments_cron_link', $altapay_recurring_payments_cron_link);
+        $this->smarty->assign('altapay_order_sync_cron_link', $this->context->link->getModuleLink($this->name, 'cronsyncorderfromgateway', [], true));
         $this->smarty->assign('altapay_module_update', $this->isAltaPayModuleUpdateAvailable());
         $html = $this->display(__FILE__, 'config.tpl');
         $html .= $this->renderForm();
