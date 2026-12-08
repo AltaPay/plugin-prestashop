@@ -1115,6 +1115,22 @@ function redirectUserToCheckoutPaymentStep($lockFileName, $lockFileHandle)
 }
 
 /**
+ * Sets the cart, customer and currency in the Context, so validateOrder() hooks
+ * see them in callbacks that have no customer session.
+ *
+ * @param Cart $cart
+ *
+ * @return void
+ */
+function altapaySetOrderContext($cart)
+{
+    $context = Context::getContext();
+    $context->cart = $cart;
+    $context->customer = new Customer((int) $cart->id_customer);
+    $context->currency = new Currency((int) $cart->id_currency);
+}
+
+/**
  * @param $transaction
  * @param $amountPaid
  * @param $currencyPaid
@@ -1149,6 +1165,7 @@ function createOrder($transaction, $amountPaid, $currencyPaid, $cart, $orderStat
     $customer = new Customer((int) $cart->id_customer);
     $customerSecureKey = $customer->secure_key;
 
+    altapaySetOrderContext($cart);
     $module->validateOrder($cartID, $orderStatus, $amountPaid,
         $paymentMethod, null, null,
         (int) $currencyPaid, false, $customerSecureKey);
