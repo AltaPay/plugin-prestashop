@@ -115,6 +115,11 @@ class AltapayCallbackokModuleFrontController extends ModuleFrontController
                 redirectUserToCheckoutPaymentStep($lockFileName, $lockFileHandle);
             }
 
+            // An earlier failed attempt on the same order id must not send the shopper to the cancel route
+            if (!empty($postData['status']) && $postData['status'] === 'succeeded'
+                && (hasFundedAmount($transaction) || isAgreementSetupTransaction($transaction))) {
+                updateTransactionStatus(pSQL($shopOrderId), pSQL(strtolower($response->Result)));
+            }
             // Check if an order exist, update it and redirect to success
             $order = $isChildOrder ? getChildOrderFromUniqueId($shopOrderId) : getOrderFromUniqueId($shopOrderId);
 
