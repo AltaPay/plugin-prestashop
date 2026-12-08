@@ -99,7 +99,7 @@ function altapaySendAjaxResponse($controller, $value)
 function transactionInfo($transactionInfo = [])
 {
     $pluginName = 'altapay';
-    $pluginVersion = '5.1.0';
+    $pluginVersion = '5.1.1';
 
     // Transaction info
     $transactionInfo['ecomPlatform'] = 'PrestaShop';
