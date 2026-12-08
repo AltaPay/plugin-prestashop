@@ -29,6 +29,7 @@ class AltapayAsyncProcessCallbacksFromGatewayModuleFrontController extends Modul
      */
     public function init()
     {
+        ignore_user_abort(true);
         parent::init();
 
         if (!Module::isEnabled('altapay')) {
