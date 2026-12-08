@@ -1658,6 +1658,11 @@ function createOrderOkCallback($postData, $record_id = null)
             $cartLockFileHandle = lockCallback($cartLockFileName);
             $order_id = releaseDuplicatePayment($cart, $transaction);
             if (!empty($order_id)) {
+                // The order exists but its altapay_order row was never written (the request stopped in between)
+                $existingOrder = new Order((int) $order_id);
+                if (Validate::isLoadedObject($existingOrder) && $existingOrder->module === $module->name && empty(getAltapayOrderDetails($order_id))) {
+                    createAltapayOrder($response, $existingOrder, 'succeeded');
+                }
                 unlockCallback($cartLockFileName, $cartLockFileHandle);
                 unlockCallback($lockFileName, $lockFileHandle);
                 markAltaPayCallbackRecord($record_id);
