@@ -65,7 +65,7 @@ class AltapayCronSyncOrderFromGatewayModuleFrontController extends ModuleFrontCo
                         }
 
                         // Check if order exists in PrestaShop
-                        $id_order = Order::getOrderByCartId((int) ($cart->id));
+                        $id_order = altapayGetOrderIdByCartId((int) ($cart->id));
 
                         if (!empty($id_order)) {
                             $orderDetail = new Order((int) $id_order);
@@ -169,6 +169,7 @@ class AltapayCronSyncOrderFromGatewayModuleFrontController extends ModuleFrontCo
             // Define the query
             $query = 'SELECT id, unique_id, id_cart FROM ' . _DB_PREFIX_ . 'altapay_transaction AS t 
         WHERE is_processed_by_cron = 0 AND is_cancelled != 1 AND NOT EXISTS ( SELECT 1 FROM ' . _DB_PREFIX_ . 'altapay_order AS o WHERE o.unique_id = t.unique_id )
+        ORDER BY EXISTS ( SELECT 1 FROM ' . _DB_PREFIX_ . 'orders AS od WHERE od.id_cart = t.id_cart ) DESC, t.id DESC
         LIMIT 10';
             // Get a reference to the database object
             $db = Db::getInstance();
