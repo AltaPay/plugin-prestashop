@@ -2323,6 +2323,7 @@ class ALTAPAY extends PaymentModule
             if ($isCaptureStatus) {
                 PrestaShopLogger::addLog("Capture not made for Order ID: {$params['id_order']}: no AltaPay payment is linked to the order", 3, null, $this->name, $this->id, true);
             }
+
             return null;
         }
 
