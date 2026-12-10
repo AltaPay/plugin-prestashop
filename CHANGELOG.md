@@ -10,6 +10,8 @@ PrestaShop 1.6.x, 1.7.x, 8.x and 9.x
 - Improve reliability of order creation from payment callbacks.
 - Capture shipped orders that have no altapay_order row, and log capture errors.
 - Order sync cron re-sends stale callbacks and repairs newest orders first.
+- Show the order sync cron line on the module configuration page.
+- Log async callback requests, duplicate payment refunds/releases and skipped order creation with transaction details.
 
 ## [5.1.0]
 ### Added

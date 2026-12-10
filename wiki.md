@@ -117,6 +117,14 @@ be provided by AltaPay.
       ![altapay_cc_checkout_form.png](Docs/Configuration/prestashop_checkout_styling_form.png)
 
 
+## Order synchronization cron
+
+We recommend scheduling the order synchronization cron. It re-processes payment callbacks that were not finished, so every paid payment gets an order, and links orders to their AltaPay payment when that link is missing. Copy the line shown on the module configuration page into your cron tasks manager, for example:
+
+```
+*/5 * * * * curl -s https://your-shop.com/module/altapay/cronsyncorderfromgateway
+```
+
 ## Subscriptions
 
 AltaPay plugin is compatible with the [Subscription Products | Recurring Payments Module](https://addons.prestashop.com/en/recurring-payment-subscription/49381-subscription-products-recurring-payments.html) to accept recurring payments.

@@ -1493,13 +1493,23 @@ function setOrderStateIfNotExistInHistory($order, $order_state)
  */
 function refundOrReleaseTransactionByStatus($transaction)
 {
-    if (in_array($transaction->TransactionStatus, ['captured', 'bank_payment_finalized'], true)) {
+    $isRefund = in_array($transaction->TransactionStatus, ['captured', 'bank_payment_finalized'], true);
+    $action = $isRefund ? 'Refund' : 'Release';
+    $logPrefix = "$action of duplicate payment, transaction ID: {$transaction->TransactionId}, shop_orderid: {$transaction->ShopOrderId}, status: {$transaction->TransactionStatus}";
+    if ($isRefund) {
         $api = new API\PHP\Altapay\Api\Payments\RefundCapturedReservation(getAuth());
     } else {
         $api = new API\PHP\Altapay\Api\Payments\ReleaseReservation(getAuth());
     }
     $api->setTransaction($transaction->TransactionId);
-    $api->call();
+    try {
+        $response = $api->call();
+    } catch (Exception $e) {
+        PrestaShopLogger::addLog("$logPrefix failed: {$e->getMessage()}", 3, null, 'altapay', null, true);
+        throw $e;
+    }
+    $result = isset($response->Result) ? $response->Result : 'unknown';
+    PrestaShopLogger::addLog("$logPrefix, result: $result", strtolower($result) === 'success' ? 1 : 3, null, 'altapay', null, true);
 }
 
 /**
@@ -1657,6 +1667,8 @@ function createOrderOkCallback($postData, $record_id = null)
         }
         if (!hasFundedAmount($transaction) && !isAgreementSetupTransaction($transaction)) {
             markAltaPayCallbackRecord($record_id, 2);
+            // Details go to the log only; saveLogs also prints its message to the shopper
+            PrestaShopLogger::addLog("Order creation skipped, transaction ID: {$transaction->TransactionId}, shop_orderid: $shopOrderId, cart ID: {$cart->id}, status: {$transaction->TransactionStatus}", 3, null, 'altapay', $module->id, true);
             saveLogs('Order creation skipped because no amount is reserved or captured at AltaPay.');
             redirectUserToCheckoutPaymentStep($lockFileName, $lockFileHandle);
         }
@@ -1830,6 +1842,9 @@ function sendAsyncPostRequest($url, $data)
         curl_close($ch);
         // A timeout after connecting means the request was sent and is still being processed
         if (($errorNumber === 0 && $httpCode < 400) || ($errorNumber === 28 && $connected)) {
+            $result = $errorNumber === 0 ? "HTTP $httpCode" : 'sent, still processing';
+            PrestaShopLogger::addLog("Async request to $url (attempt $attempt of 2), result: $result, data: " . json_encode($data), 1, null, 'altapay', null, true);
+
             return true;
         }
 
