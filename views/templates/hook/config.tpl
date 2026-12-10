@@ -22,6 +22,16 @@
 		</ol>
 		<p>{l s="Once done you're ready to accept payments and start selling." mod="altapay"}</p>
 		<br>
+		<h4>{l s='Order synchronization cron (recommended):' mod='altapay'}</h4>
+		<ul>
+			<li>
+				{l s='Add the following line to your cron tasks manager. It re-processes payment callbacks that were not finished, so every paid payment gets an order, and links orders to their AltaPay payment when that link is missing.' mod='altapay'}
+			</li>
+			<li>
+				<code>*/5 * * * * curl -s {$altapay_order_sync_cron_link}</code>
+			</li>
+		</ul>
+		<br>
 		<h4>{l s='Additional Configurations:'} <span style="font-size: initial; font-weight: bold;">{l s ='(If you are using Subscription Products module by Webkul.)'}</span></h4>
 		<ul>
 			<li>

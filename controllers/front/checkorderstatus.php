@@ -28,6 +28,9 @@ class AltapayCheckorderstatusModuleFrontController extends ModuleFrontController
                     $paymentRecord = Db::getInstance()->getRow(
                         'SELECT id_order, paymentStatus FROM `' . _DB_PREFIX_ . 'altapay_order` WHERE id_order = ' . $cartOrderId
                     );
+                    if (empty($paymentRecord)) {
+                        $paymentRecord = ['id_order' => $cartOrderId, 'paymentStatus' => 'succeeded'];
+                    }
                 }
             }
 

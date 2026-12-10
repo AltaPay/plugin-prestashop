@@ -115,6 +115,11 @@ class AltapayCallbackokModuleFrontController extends ModuleFrontController
                 redirectUserToCheckoutPaymentStep($lockFileName, $lockFileHandle);
             }
 
+            // An earlier failed attempt on the same order id must not send the shopper to the cancel route
+            if (!empty($postData['status']) && $postData['status'] === 'succeeded'
+                && (hasFundedAmount($transaction) || isAgreementSetupTransaction($transaction))) {
+                updateTransactionStatus(pSQL($shopOrderId), pSQL(strtolower($response->Result)));
+            }
             // Check if an order exist, update it and redirect to success
             $order = $isChildOrder ? getChildOrderFromUniqueId($shopOrderId) : getOrderFromUniqueId($shopOrderId);
 
@@ -130,12 +135,12 @@ class AltapayCallbackokModuleFrontController extends ModuleFrontController
                 $record_id = saveAltaPayCallbackRequest($postData);
             }
             unlockCallback($lockFileName, $lockFileHandle);
-            if (!empty($record_id) && !$isChildOrder) {
-                sendAsyncPostRequest($this->context->link->getModuleLink($this->module->name, 'asyncprocesscallbacksfromgateway'), ['id' => $record_id, 'shop_orderid' => $postData['shop_orderid'], 'transaction_id' => $postData['transaction_id']]);
+            if (!empty($record_id) && !$isChildOrder
+                && sendAsyncPostRequest($this->context->link->getModuleLink($this->module->name, 'asyncprocesscallbacksfromgateway'), ['id' => $record_id, 'shop_orderid' => $postData['shop_orderid'], 'transaction_id' => $postData['transaction_id']])) {
                 $redirectUrl = $this->context->link->getModuleLink('altapay', 'callbackopenvalidate', ['order_id' => $postData['shop_orderid']]);
                 Tools::redirect($redirectUrl);
             }
-            createOrderOkCallback($postData);
+            createOrderOkCallback($postData, $record_id);
         } catch (API\PHP\Altapay\Exceptions\ClientException $e) {
             $message = $e->getResponse()->getBody();
         } catch (API\PHP\Altapay\Exceptions\ResponseHeaderException $e) {

@@ -151,6 +151,7 @@ class AltapayCallbacknotificationModuleFrontController extends ModuleFrontContro
                         $paymentMethod = !empty($terminal) ? $terminal->display_name : $transaction->PaymentNature;
 
                         // Create an order with 'payment accepted' status
+                        altapaySetOrderContext($cart);
                         $this->module->validateOrder(
                             $cart->id,
                             $order_state,

@@ -34,7 +34,7 @@ class ALTAPAY extends PaymentModule
     {
         $this->name = 'altapay';
         $this->tab = 'payments_gateways';
-        $this->version = '5.1.0';
+        $this->version = '5.1.1';
         $this->author = 'AltaPay A/S';
         $this->is_eu_compatible = 1;
         $this->ps_versions_compliancy = ['min' => '1.6.0.1', 'max' => '9.2.99'];
@@ -1843,6 +1843,7 @@ class ALTAPAY extends PaymentModule
             );
         }
         $this->smarty->assign('altapay_recurring_payments_cron_link', $altapay_recurring_payments_cron_link);
+        $this->smarty->assign('altapay_order_sync_cron_link', $this->context->link->getModuleLink($this->name, 'cronsyncorderfromgateway', [], true));
         $this->smarty->assign('altapay_module_update', $this->isAltaPayModuleUpdateAvailable());
         $html = $this->display(__FILE__, 'config.tpl');
         $html .= $this->renderForm();
@@ -2302,27 +2303,36 @@ class ALTAPAY extends PaymentModule
             return null;
         }
 
+        /** @var OrderStateCore */
+        $newStatus = $params['newOrderStatus'];
+
+        $shippedStatus = Configuration::get('PS_OS_SHIPPING');
+        $isCaptureStatus = $newStatus && $newStatus->id == $shippedStatus;
+
+        $controller = Context::getContext()->controller;
+        $isAdmin = $controller && $controller->controller_type == 'admin';
+
         $results = $this->selectOrder($params);
 
-        if (Context::getContext()->controller->controller_type == 'admin') {
+        // Sync from the gateway in every context when the order is about to be captured, not only in the back office
+        if ($isAdmin || $isCaptureStatus) {
             $results = $this->syncOrderDataFromGateway($results, $orderDetail, $params);
         }
 
         if (empty($results)) {
+            if ($isCaptureStatus) {
+                PrestaShopLogger::addLog("Capture not made for Order ID: {$params['id_order']}: no AltaPay payment is linked to the order", 3, null, $this->name, $this->id, true);
+            }
+
             return null;
         }
 
         $paymentID = $results['payment_id'];
 
-        /** @var OrderStateCore */
-        $newStatus = $params['newOrderStatus'];
-
-        $shippedStatus = Configuration::get('PS_OS_SHIPPING');
-
         if (!$newStatus) {
             return null;
         }
-        if ($newStatus->id == $shippedStatus) { // A capture will be made if necessary
+        if ($isCaptureStatus) { // A capture will be made if necessary
             $this->performCapture($paymentID, $params);
         }
 
@@ -3988,9 +3998,12 @@ class ALTAPAY extends PaymentModule
         $cookie = $this->context->cookie;
         // Saves the error in a cookie, to display it if a HTTP redirect occurs:
         $msg = json_decode($exception->getMessage());
-        $cookie->altapayError = Tools::displayError('Error trying to change the order status: ' . $msg->responseMsg);
-        // Saves the error in errors[], to display it if there is no HTTP redirect:
-        $this->context->controller->errors[] = $cookie->altapayError;
+        $cookie->altapayError = Tools::displayError('Error trying to change the order status: ' . (isset($msg->responseMsg) ? $msg->responseMsg : $exception->getMessage()));
+        PrestaShopLogger::addLog("Capture failed for payment $paymentID: " . $exception->getMessage(), 3, null, $this->name, $this->id, true);
+        // Saves the error in errors[], to display it if there is no HTTP redirect (no controller outside web requests):
+        if (!empty($this->context->controller)) {
+            $this->context->controller->errors[] = $cookie->altapayError;
+        }
         // Saves the error in the database. The function is loaded from helpers file.
         saveLastErrorMessage($paymentID, $cookie->altapayError);
 
