@@ -23,6 +23,39 @@ document.addEventListener('DOMContentLoaded', function (event) {
         }
     });
 
+    document.addEventListener('click', function (e) {
+        const button = e.target && e.target.closest ? e.target.closest('#opc-pay-button') : null;
+        if (!button) {
+            return;
+        }
+
+        const terminalId = activeTerminalId();
+        if (!terminalId) {
+            return;
+        }
+
+        if (!allConditionsAccepted()) {
+            return;
+        }
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        if (typeof ApplePaySession === 'undefined') {
+            console.warn('Apple Pay is not available.');
+            return;
+        }
+
+        onApplePayButtonClicked(terminalId, true, true);
+    }, true);
+
+    function allConditionsAccepted() {
+        const boxes = document.querySelectorAll('input[name^="conditions_to_approve"]');
+        return Array.prototype.every.call(boxes, function (box) {
+            return box.checked;
+        });
+    }
+
     $("select.selectCreditCard").change(function () {
         var selectedCreditCard = $(this).children("option:selected").val();
         Cookies.set('selectedCreditCard', selectedCreditCard);
