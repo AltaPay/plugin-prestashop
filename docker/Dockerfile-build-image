@@ -1,6 +1,6 @@
-FROM php:7.2-cli
+FROM php:7.4-cli
 RUN apt-get update && apt-get install -y libmemcached-dev zlib1g-dev \
-	&& ln -s /usr/local/bin/php /usr/local/bin/php7.2 \
+	&& ln -s /usr/local/bin/php /usr/local/bin/php7.4 \
 	&& apt-get install -yq zip \
 	&& apt-get install -yq rsync \
 	&& php -r "copy('https://getcomposer.org/installer', 'composer-setup.php');" \

@@ -10,7 +10,7 @@
   "prefer-stable": true,
   "config": {
     "platform": {
-      "php": "7.2.34"
+      "php": "7.4.33"
     },
     "preferred-install": "dist",
     "sort-packages": true,
@@ -23,7 +23,7 @@
     }
   },
   "require": {
-    "php": "^7.0",
+    "php": "^7.4",
     "altapay/api-php": "^3.6.2",
     "humbug/php-scoper": "0.13.9",
     "nikic/php-parser": "4.x-dev",

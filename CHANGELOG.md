@@ -13,6 +13,9 @@ PrestaShop 1.6.x, 1.7.x, 8.x and 9.x
 - Show the order sync cron line on the module configuration page.
 - Log async callback requests, duplicate payment refunds/releases and skipped order creation with transaction details.
 
+### Changed
+- Raise the minimum PHP version to 7.4.
+
 ## [5.1.0]
 ### Added
 - Add support for PrestaShop 9.x.

@@ -255,10 +255,10 @@ To create a new API user in your AltaPay account, please follow these steps:
 The new credentials can now be used as the API Username and API Password in your AltaPay settings.
 
 ## Supported versions
-- PrestaShop 1.6.x (requires PHP 7.0 or later)
-- Thirty Bees 1.5.x (requires PHP 7.2 or later)
-- PrestaShop 1.7.x (requires PHP 7.2 or later)
-- PrestaShop 8.x (requires PHP 7.2 or later)
+- PrestaShop 1.6.x (requires PHP 7.4 or later)
+- Thirty Bees 1.5.x (requires PHP 7.4 or later)
+- PrestaShop 1.7.x (requires PHP 7.4 or later)
+- PrestaShop 8.x (requires PHP 7.4 or later)
 - PrestaShop 9.x (requires PHP 8.1 or later)
 
 ## Plugin updates

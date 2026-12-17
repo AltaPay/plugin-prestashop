@@ -11,9 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        php-versions: ['7.2']
+        php-versions: ['7.4']
     steps:
-     - name: Install PHP 7.2
+     - name: Install PHP 7.4
        uses: shivammathur/setup-php@v2
        with:
          php-version: ${{ matrix.php-versions }}
@@ -45,16 +45,16 @@ jobs:
          _PS_ROOT_DIR_=../../ php vendor/phpstan/phpstan/phpstan.phar --configuration=phpstan.neon analyse ./
        working-directory: prestashop/modules/altapay
        
-     - name: Install PHP 7.0
+     - name: Install PHP 7.4
        uses: shivammathur/setup-php@v2
        with:
-         php-version: '7.0'
+         php-version: '7.4'
          extensions: intl #optional
          ini-values: "post_max_size=256M" #optional
 
-     - name: Run php7.0 linter
+     - name: Run php7.4 linter
        run: |
-         find . -path ./vendor -prune -false -o -type f -name '*.php' -print0 | xargs -0 -n1 -P$(nproc) php7.0 -l -n | (! grep -v "No syntax errors detected" )
+         find . -path ./vendor -prune -false -o -type f -name '*.php' -print0 | xargs -0 -n1 -P$(nproc) php7.4 -l -n | (! grep -v "No syntax errors detected" )
        working-directory: prestashop/modules/altapay
 
   php-lint:
