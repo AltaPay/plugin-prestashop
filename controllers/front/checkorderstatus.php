@@ -29,7 +29,10 @@ class AltapayCheckorderstatusModuleFrontController extends ModuleFrontController
                         'SELECT id_order, paymentStatus FROM `' . _DB_PREFIX_ . 'altapay_order` WHERE id_order = ' . $cartOrderId
                     );
                     if (empty($paymentRecord)) {
-                        $paymentRecord = ['id_order' => $cartOrderId, 'paymentStatus' => 'succeeded'];
+                        $cartOrder = new Order($cartOrderId);
+                        if (Validate::isLoadedObject($cartOrder) && $cartOrder->module === $this->module->name) {
+                            $paymentRecord = ['id_order' => $cartOrderId, 'paymentStatus' => 'succeeded'];
+                        }
                     }
                 }
             }
