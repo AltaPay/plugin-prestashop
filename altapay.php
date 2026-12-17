@@ -3998,7 +3998,8 @@ class ALTAPAY extends PaymentModule
         $cookie = $this->context->cookie;
         // Saves the error in a cookie, to display it if a HTTP redirect occurs:
         $msg = json_decode($exception->getMessage());
-        $cookie->altapayError = Tools::displayError('Error trying to change the order status: ' . (isset($msg->responseMsg) ? $msg->responseMsg : $exception->getMessage()));
+        // Only the gateway's own message is shown; any other exception text goes to the log only
+        $cookie->altapayError = Tools::displayError('Error trying to change the order status' . (isset($msg->responseMsg) ? ': ' . $msg->responseMsg : '.'));
         PrestaShopLogger::addLog("Capture failed for payment $paymentID: " . $exception->getMessage(), 3, null, $this->name, $this->id, true);
         // Saves the error in errors[], to display it if there is no HTTP redirect (no controller outside web requests):
         if (!empty($this->context->controller)) {
