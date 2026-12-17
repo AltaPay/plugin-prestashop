@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', function (event) {
 
     let onePageCheckoutSaveFailed = false;
     
-    if (typeof prestashop !== 'undefined') {
+    if (typeof prestashop !== 'undefined' && typeof prestashop.on === 'function') {
         prestashop.on('handleError', function (data) {
             if (data && data.eventType === 'opcSubmit') {
                 onePageCheckoutSaveFailed = true;
