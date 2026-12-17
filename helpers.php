@@ -1842,9 +1842,6 @@ function sendAsyncPostRequest($url, $data)
         curl_close($ch);
         // A timeout after connecting means the request was sent and is still being processed
         if (($errorNumber === 0 && $httpCode < 400) || ($errorNumber === 28 && $connected)) {
-            $result = $errorNumber === 0 ? "HTTP $httpCode" : 'sent, still processing';
-            PrestaShopLogger::addLog("Async request to $url (attempt $attempt of 2), result: $result, data: " . json_encode($data), 1, null, 'altapay', null, true);
-
             return true;
         }
 
