@@ -33,6 +33,12 @@ class AltapayCronSyncOrderFromGatewayModuleFrontController extends ModuleFrontCo
         if (Module::isEnabled('altapay')) {
             $payment_module = Module::getInstanceByName('altapay');
 
+            // The URL is public: ignore calls that come less than 60 seconds after a run
+            if (time() - (int) Configuration::get('ALTAPAY_ORDER_SYNC_LAST_RUN') < 60) {
+                exit('Done');
+            }
+            Configuration::updateValue('ALTAPAY_ORDER_SYNC_LAST_RUN', time());
+
             if (!$this->checkCronPrerequisites()) {
                 $error = "$this->cron_msg_prefix not run, error: column 'is_processed_by_cron' does not exist in the 'altapay_transaction' table.";
                 PrestaShopLogger::addLog($error, 3, null, $payment_module->name, $payment_module->id, true);
@@ -120,11 +126,12 @@ class AltapayCronSyncOrderFromGatewayModuleFrontController extends ModuleFrontCo
             $msg .= "Total Unique Ids Missing on Gateway: $total_orders_missing_on_gateway\n";
             $msg .= "Total Stale Callbacks Re-sent: $total_callbacks_resent\n";
             PrestaShopLogger::addLog($msg, 1, null, $payment_module->name, $payment_module->id, true);
-            exit($msg);
+            // The counts stay in the log; the caller is not authenticated
+            exit('Done');
         } else {
             $msg = "$this->cron_msg_prefix not run, AltaPay's Payment module not enabled.";
             PrestaShopLogger::addLog($msg, 3);
-            exit($msg);
+            exit('Done');
         }
     }
 
