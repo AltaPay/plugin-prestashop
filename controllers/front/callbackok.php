@@ -116,7 +116,10 @@ class AltapayCallbackokModuleFrontController extends ModuleFrontController
             }
 
             // An earlier failed attempt on the same order id must not send the shopper to the cancel route
+            // Only when the transaction belongs to this shop order id and to the posted transaction id
             if (!empty($postData['status']) && $postData['status'] === 'succeeded'
+                && (string) $transaction->ShopOrderId === (string) $shopOrderId
+                && (string) $transaction->TransactionId === (string) $postData['transaction_id']
                 && (hasFundedAmount($transaction) || isAgreementSetupTransaction($transaction))) {
                 updateTransactionStatus(pSQL($shopOrderId), pSQL(strtolower($response->Result)));
             }
