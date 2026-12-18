@@ -24,7 +24,8 @@ class AltapayCallbackokModuleFrontController extends ModuleFrontController
         $terminal_name = getTransactionTerminalByUniqueId($postData['shop_orderid']);
         $secret = Altapay_Models_Terminal::getTerminalSecretByRemoteName($terminal_name);
 
-        if (!empty($checksum) and !empty($secret) and calculateChecksum($postData, $secret) !== $checksum) {
+        // When the terminal has a secret, the checksum is required, not only checked when present
+        if (!empty($secret) && (empty($checksum) || !is_string($checksum) || !hash_equals(calculateChecksum($postData, $secret), $checksum))) {
             exit('Invalid request');
         }
 
@@ -47,6 +48,12 @@ class AltapayCallbackokModuleFrontController extends ModuleFrontController
             $isChildOrder = isChildOrder($shopOrderId);
             $paymentType = $response->type;
             $transaction = getTransaction($response);
+
+            // The transaction in the XML must belong to the posted order id
+            if ((string) $transaction->ShopOrderId !== (string) $postData['shop_orderid']) {
+                unlockCallback($lockFileName, $lockFileHandle);
+                exit('Invalid request');
+            }
 
             // Load the cart
             $cart = getCartFromUniqueId($shopOrderId);
@@ -116,10 +123,7 @@ class AltapayCallbackokModuleFrontController extends ModuleFrontController
             }
 
             // An earlier failed attempt on the same order id must not send the shopper to the cancel route
-            // Only when the transaction belongs to this shop order id and to the posted transaction id
             if (!empty($postData['status']) && $postData['status'] === 'succeeded'
-                && (string) $transaction->ShopOrderId === (string) $shopOrderId
-                && (string) $transaction->TransactionId === (string) $postData['transaction_id']
                 && (hasFundedAmount($transaction) || isAgreementSetupTransaction($transaction))) {
                 updateTransactionStatus(pSQL($shopOrderId), pSQL(strtolower($response->Result)));
             }
