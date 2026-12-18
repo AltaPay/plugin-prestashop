@@ -33,8 +33,15 @@ class AltapayCronSyncOrderFromGatewayModuleFrontController extends ModuleFrontCo
         if (Module::isEnabled('altapay')) {
             $payment_module = Module::getInstanceByName('altapay');
 
-            // The URL is public: ignore calls that come less than 60 seconds after a run
+            // The URL is public: one run at a time, and ignore calls that come less than 60 seconds after a run.
+            // The lock makes the check and the update of the last run time one atomic step.
+            $lockFileName = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'altapay_order_sync_cron.lock';
+            $lockFileHandle = lockCallback($lockFileName, false);
+            if ($lockFileHandle === false) {
+                exit('Done');
+            }
             if (time() - (int) Configuration::get('ALTAPAY_ORDER_SYNC_LAST_RUN') < 60) {
+                unlockCallback($lockFileName, $lockFileHandle);
                 exit('Done');
             }
             Configuration::updateValue('ALTAPAY_ORDER_SYNC_LAST_RUN', time());
@@ -42,7 +49,8 @@ class AltapayCronSyncOrderFromGatewayModuleFrontController extends ModuleFrontCo
             if (!$this->checkCronPrerequisites()) {
                 $error = "$this->cron_msg_prefix not run, error: column 'is_processed_by_cron' does not exist in the 'altapay_transaction' table.";
                 PrestaShopLogger::addLog($error, 3, null, $payment_module->name, $payment_module->id, true);
-                exit($error);
+                unlockCallback($lockFileName, $lockFileHandle);
+                exit('Done');
             }
 
             $total_callbacks_resent = $this->resendStaleCallbackRequests($payment_module);
@@ -126,6 +134,7 @@ class AltapayCronSyncOrderFromGatewayModuleFrontController extends ModuleFrontCo
             $msg .= "Total Unique Ids Missing on Gateway: $total_orders_missing_on_gateway\n";
             $msg .= "Total Stale Callbacks Re-sent: $total_callbacks_resent\n";
             PrestaShopLogger::addLog($msg, 1, null, $payment_module->name, $payment_module->id, true);
+            unlockCallback($lockFileName, $lockFileHandle);
             // The counts stay in the log; the caller is not authenticated
             exit('Done');
         } else {
