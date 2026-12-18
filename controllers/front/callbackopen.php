@@ -28,7 +28,8 @@ class AltapayCallbackopenModuleFrontController extends ModuleFrontController
         $terminal_name = getTransactionTerminalByUniqueId($postData['shop_orderid']);
         $secret = Altapay_Models_Terminal::getTerminalSecretByRemoteName($terminal_name);
 
-        if (!empty($checksum) and !empty($secret) and calculateChecksum($postData, $secret) !== $checksum) {
+        // When the terminal has a secret, the checksum is required, not only checked when present
+        if (!empty($secret) && (empty($checksum) || !is_string($checksum) || !hash_equals(calculateChecksum($postData, $secret), $checksum))) {
             exit('Invalid request');
         }
 
