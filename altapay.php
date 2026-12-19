@@ -3454,7 +3454,8 @@ class ALTAPAY extends PaymentModule
         $customer->setShipping($address);
 
         //Calling transactionInfo method from helpers file
-        $transactionInfo = transactionInfo();
+        $callbackToken = bin2hex(random_bytes(16));
+        $transactionInfo = transactionInfo(['orderToken' => $callbackToken]);
         $amount = $cart->getOrderTotal(true, Cart::BOTH);
         if ($this->context->customer && $this->context->customer->isLogged()) {
             $customer->setCreatedDate(new \DateTime($this->context->customer->date_add));
@@ -3600,6 +3601,7 @@ class ALTAPAY extends PaymentModule
                     'success' => true,
                     'status' => $orderStatus,
                     'uniqueid' => $requestShopOrderId,
+                    'callbackToken' => $callbackToken,
                     'terminal' => $cgConf['terminal'],
                     'amount' => $requestAmount,
                     'result' => 'Success',

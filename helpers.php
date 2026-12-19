@@ -917,6 +917,39 @@ function getTransactionTerminalByUniqueId($uniqueId)
 }
 
 /**
+ * Authenticates a payment callback before anything stateful happens. Reads the order id, checksum
+ * and transaction info from the POST body only. The per-order token sent in the payment request
+ * (transaction_info[orderToken]) must match the stored one, and when the terminal of the stored
+ * transaction has a secret the checksum must be valid as well. Stops the request when it fails.
+ *
+ * @return void
+ */
+function altapayAuthenticateCallback()
+{
+    $shopOrderId = isset($_POST['shop_orderid']) && is_string($_POST['shop_orderid']) ? $_POST['shop_orderid'] : '';
+    $row = $shopOrderId !== '' ? Db::getInstance()->getRow('SELECT terminal_name, token FROM `' . _DB_PREFIX_ . 'altapay_transaction` 
+    WHERE unique_id=\'' . pSQL($shopOrderId) . '\'') : false;
+    $valid = false;
+    if (!empty($row) && !empty($row['terminal_name'])) {
+        $secret = Altapay_Models_Terminal::getTerminalSecretByRemoteName($row['terminal_name']);
+        // The per-order token is required for every callback; the checksum is required in addition when the terminal has a secret
+        $callbackToken = (string) $row['token'];
+        $orderToken = isset($_POST['transaction_info']['orderToken']) ? $_POST['transaction_info']['orderToken'] : null;
+        $valid = $callbackToken !== '' && is_string($orderToken) && hash_equals($callbackToken, $orderToken);
+        if ($valid && !empty($secret)) {
+            $checksum = isset($_POST['checksum']) ? $_POST['checksum'] : '';
+            $valid = is_string($checksum) && $checksum !== ''
+                && isset($_POST['amount'], $_POST['currency']) && is_string($_POST['amount']) && is_string($_POST['currency'])
+                && hash_equals(calculateChecksum($_POST, $secret), $checksum);
+        }
+    }
+    if (!$valid) {
+        PrestaShopLogger::addLog('Callback token validation failed!', 4, null, 'altapay', null, true);
+        exit('Invalid request');
+    }
+}
+
+/**
  * Calculate checksum for AltaPay request
  *
  * @param array $input_data
@@ -979,31 +1012,31 @@ function saveReconciliationDetails($response, $order)
 function getAltaPayCallbackData()
 {
     if (version_compare(_PS_VERSION_, '1.6.1.24', '>=')) {
-        return Tools::getAllValues();
+        return $_POST;
     }
 
     $postData = [];
 
-    $postData['shop_orderid'] = Tools::getValue('shop_orderid');
-    $postData['currency'] = Tools::getValue('currency');
-    $postData['type'] = Tools::getValue('type');
-    $postData['embedded_window'] = Tools::getValue('embedded_window');
-    $postData['amount'] = Tools::getValue('amount');
-    $postData['transaction_id'] = Tools::getValue('transaction_id');
-    $postData['payment_id'] = Tools::getValue('payment_id');
-    $postData['nature'] = Tools::getValue('nature');
-    $postData['require_capture'] = Tools::getValue('require_capture');
-    $postData['payment_status'] = Tools::getValue('payment_status');
-    $postData['masked_credit_card'] = Tools::getValue('masked_credit_card');
-    $postData['credit_card_masked_pan'] = Tools::getValue('credit_card_masked_pan');
-    $postData['blacklist_token'] = Tools::getValue('blacklist_token');
-    $postData['credit_card_token'] = Tools::getValue('credit_card_token');
-    $postData['status'] = Tools::getValue('status');
-    $postData['checksum'] = Tools::getValue('checksum');
-    $postData['cardholder_message_must_be_shown'] = Tools::getValue('cardholder_message_must_be_shown');
-    $postData['merchant_error_message'] = Tools::getValue('merchant_error_message');
-    $postData['error_message'] = Tools::getValue('error_message');
-    $postData['xml'] = Tools::getValue('xml');
+    $postData['shop_orderid'] = (isset($_POST['shop_orderid']) ? $_POST['shop_orderid'] : false);
+    $postData['currency'] = (isset($_POST['currency']) ? $_POST['currency'] : false);
+    $postData['type'] = (isset($_POST['type']) ? $_POST['type'] : false);
+    $postData['embedded_window'] = (isset($_POST['embedded_window']) ? $_POST['embedded_window'] : false);
+    $postData['amount'] = (isset($_POST['amount']) ? $_POST['amount'] : false);
+    $postData['transaction_id'] = (isset($_POST['transaction_id']) ? $_POST['transaction_id'] : false);
+    $postData['payment_id'] = (isset($_POST['payment_id']) ? $_POST['payment_id'] : false);
+    $postData['nature'] = (isset($_POST['nature']) ? $_POST['nature'] : false);
+    $postData['require_capture'] = (isset($_POST['require_capture']) ? $_POST['require_capture'] : false);
+    $postData['payment_status'] = (isset($_POST['payment_status']) ? $_POST['payment_status'] : false);
+    $postData['masked_credit_card'] = (isset($_POST['masked_credit_card']) ? $_POST['masked_credit_card'] : false);
+    $postData['credit_card_masked_pan'] = (isset($_POST['credit_card_masked_pan']) ? $_POST['credit_card_masked_pan'] : false);
+    $postData['blacklist_token'] = (isset($_POST['blacklist_token']) ? $_POST['blacklist_token'] : false);
+    $postData['credit_card_token'] = (isset($_POST['credit_card_token']) ? $_POST['credit_card_token'] : false);
+    $postData['status'] = (isset($_POST['status']) ? $_POST['status'] : false);
+    $postData['checksum'] = (isset($_POST['checksum']) ? $_POST['checksum'] : false);
+    $postData['cardholder_message_must_be_shown'] = (isset($_POST['cardholder_message_must_be_shown']) ? $_POST['cardholder_message_must_be_shown'] : false);
+    $postData['merchant_error_message'] = (isset($_POST['merchant_error_message']) ? $_POST['merchant_error_message'] : false);
+    $postData['error_message'] = (isset($_POST['error_message']) ? $_POST['error_message'] : false);
+    $postData['xml'] = (isset($_POST['xml']) ? $_POST['xml'] : false);
 
     return $postData;
 }
@@ -1582,7 +1615,7 @@ function saveTransactionData($result, $payment_form_url, $cartId, $terminalName)
     $sql = 'INSERT INTO `' . _DB_PREFIX_ . 'altapay_transaction`
 				(id_cart, payment_form_url, unique_id, amount, terminal_name, date_add, token) VALUES ' .
         "('" . (int) $cartId . "', '" . pSQL($payment_form_url) . "', '" . pSQL($result['uniqueid']) . "', '"
-        . pSQL($result['amount']) . "', '" . pSQL($terminalName) . "' , '" . pSQL(time()) . "', '')" .
+        . pSQL($result['amount']) . "', '" . pSQL($terminalName) . "' , '" . pSQL(time()) . "', '" . pSQL(isset($result['callbackToken']) ? $result['callbackToken'] : '') . "')" .
         ' ON DUPLICATE KEY UPDATE `amount` = ' . pSQL($result['amount']);
 
     Db::getInstance()->Execute($sql);

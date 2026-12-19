@@ -24,18 +24,8 @@ class AltapayCallbackopenModuleFrontController extends ModuleFrontController
     public function postProcess()
     {
         $postData = getAltaPayCallbackData();
-        $checksum = !empty($postData['checksum']) ? $postData['checksum'] : '';
-        $terminal_name = getTransactionTerminalByUniqueId($postData['shop_orderid']);
-        // An unknown order id has no terminal and must not skip the checksum check
-        if (empty($terminal_name)) {
-            exit('Invalid request');
-        }
-        $secret = Altapay_Models_Terminal::getTerminalSecretByRemoteName($terminal_name);
-
-        // When the terminal has a secret, the checksum is required, not only checked when present
-        if (!empty($secret) && (empty($checksum) || !is_string($checksum) || !hash_equals(calculateChecksum($postData, $secret), $checksum))) {
-            exit('Invalid request');
-        }
+        // Authenticate before anything stateful happens
+        altapayAuthenticateCallback();
 
         $callback = new API\PHP\Altapay\Api\Ecommerce\Callback($postData);
         $response = $callback->call();
