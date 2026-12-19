@@ -30,10 +30,17 @@ class AltapayCronSyncOrderFromGatewayModuleFrontController extends ModuleFrontCo
     {
         parent::init();
 
+        // The URL is public: only callers that know the per-install token can run it or move the throttle
+        $cronToken = Tools::getValue('cron_token');
+        if (!is_string($cronToken) || !hash_equals(altapayGetCronToken(), $cronToken)) {
+            PrestaShopLogger::addLog('Order sync cron called with an invalid token.', 3, null, 'altapay', null, true);
+            exit('Done');
+        }
+
         if (Module::isEnabled('altapay')) {
             $payment_module = Module::getInstanceByName('altapay');
 
-            // The URL is public: one run at a time, and ignore calls that come less than 60 seconds after a run.
+            // One run at a time, and ignore calls that come less than 60 seconds after a run.
             // The lock makes the check and the update of the last run time one atomic step.
             $lockFileName = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'altapay_order_sync_cron.lock';
             $lockFileHandle = lockCallback($lockFileName, false);

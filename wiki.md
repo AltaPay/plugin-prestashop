@@ -122,8 +122,10 @@ be provided by AltaPay.
 We recommend scheduling the order synchronization cron. It re-processes payment callbacks that were not finished, so every paid payment gets an order, and links orders to their AltaPay payment when that link is missing. Copy the line shown on the module configuration page into your cron tasks manager, for example:
 
 ```
-*/5 * * * * curl -s https://your-shop.com/module/altapay/cronsyncorderfromgateway
+*/5 * * * * curl -s "https://your-shop.com/module/altapay/cronsyncorderfromgateway?cron_token=YOUR_TOKEN"
 ```
+
+The URL contains a security token (`cron_token`), so always copy the exact line from the module configuration page. **If you already scheduled this cron with the old URL (without `cron_token`), replace it with the new URL: the old URL no longer runs the synchronization.**
 
 ## Subscriptions
 

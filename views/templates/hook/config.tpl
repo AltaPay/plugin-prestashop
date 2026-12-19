@@ -30,6 +30,10 @@
 			<li>
 				<code>*/5 * * * * curl -s {$altapay_order_sync_cron_link}</code>
 			</li>
+			<li>
+				<strong>{l s='Important:' mod='altapay'}</strong>
+				{l s='The cron URL now contains a security token (cron_token). If you already scheduled this cron with the old URL, replace it with the URL above. The old URL no longer runs the synchronization.' mod='altapay'}
+			</li>
 		</ul>
 		<br>
 		<h4>{l s='Additional Configurations:'} <span style="font-size: initial; font-weight: bold;">{l s ='(If you are using Subscription Products module by Webkul.)'}</span></h4>

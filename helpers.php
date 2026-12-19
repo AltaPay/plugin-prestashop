@@ -917,12 +917,7 @@ function getTransactionTerminalByUniqueId($uniqueId)
 }
 
 /**
- * Authenticates a payment callback before anything stateful happens. Reads the order id, checksum
- * and transaction info from the POST body only. The per-order token sent in the payment request
- * (transaction_info[orderToken]) must match the stored one, and when the terminal of the stored
- * transaction has a secret the checksum must be valid as well. Stops the request when it fails.
- *
- * @return void
+ * Authenticates a payment callback (per-order token, plus checksum when the terminal has a secret) or exits.
  */
 function altapayAuthenticateCallback()
 {
@@ -1039,6 +1034,22 @@ function getAltaPayCallbackData()
     $postData['xml'] = (isset($_POST['xml']) ? $_POST['xml'] : false);
 
     return $postData;
+}
+
+/**
+ * Random per-install token that protects the public order sync cron URL. Created on first use.
+ *
+ * @return string
+ */
+function altapayGetCronToken()
+{
+    $token = Configuration::get('ALTAPAY_CRON_TOKEN');
+    if (empty($token)) {
+        $token = bin2hex(random_bytes(16));
+        Configuration::updateValue('ALTAPAY_CRON_TOKEN', $token);
+    }
+
+    return $token;
 }
 
 /**

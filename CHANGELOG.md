@@ -15,6 +15,7 @@ PrestaShop 1.6.x, 1.7.x, 8.x and 9.x
 
 ### Changed
 - Raise the minimum PHP version to 7.4.
+- The order sync cron URL now requires a security token (`cron_token`). Merchants who already scheduled this cron must replace the URL with the one shown on the module configuration page; the old URL no longer runs the synchronization.
 
 ## [5.1.0]
 ### Added
