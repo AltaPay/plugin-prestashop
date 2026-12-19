@@ -137,7 +137,7 @@ class AltapayCallbackokModuleFrontController extends ModuleFrontController
             }
             unlockCallback($lockFileName, $lockFileHandle);
             if (!empty($record_id) && !$isChildOrder
-                && sendAsyncPostRequest($this->context->link->getModuleLink($this->module->name, 'asyncprocesscallbacksfromgateway'), ['id' => $record_id, 'shop_orderid' => $postData['shop_orderid'], 'transaction_id' => $postData['transaction_id']])) {
+                && sendAsyncPostRequest($this->context->link->getModuleLink($this->module->name, 'asyncprocesscallbacksfromgateway'), ['id' => $record_id, 'shop_orderid' => $postData['shop_orderid'], 'transaction_id' => $postData['transaction_id'], 'sig' => altapayAsyncSignature($record_id)])) {
                 $redirectUrl = $this->context->link->getModuleLink('altapay', 'callbackopenvalidate', ['order_id' => $postData['shop_orderid']]);
                 Tools::redirect($redirectUrl);
             }

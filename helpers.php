@@ -1037,6 +1037,18 @@ function getAltaPayCallbackData()
 }
 
 /**
+ * Signature for the internal request that triggers processing of a stored callback.
+ *
+ * @param int|string $recordId
+ *
+ * @return string
+ */
+function altapayAsyncSignature($recordId)
+{
+    return hash_hmac('sha256', 'altapay_async_' . (int) $recordId, _COOKIE_KEY_);
+}
+
+/**
  * Random per-install token that protects the public order sync cron URL. Created on first use.
  *
  * @return string

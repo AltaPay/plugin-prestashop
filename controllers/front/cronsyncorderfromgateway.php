@@ -169,7 +169,7 @@ class AltapayCronSyncOrderFromGatewayModuleFrontController extends ModuleFrontCo
             $url = $this->context->link->getModuleLink($payment_module->name, 'asyncprocesscallbacksfromgateway');
             foreach (empty($records) ? [] : $records as $record) {
                 PrestaShopLogger::addLog("$this->cron_msg_prefix re-sending unprocessed callback, record id: {$record['id']}, shop_orderid: {$record['shop_orderid']}", 2, null, $payment_module->name, $payment_module->id, true);
-                if (sendAsyncPostRequest($url, ['id' => $record['id'], 'shop_orderid' => $record['shop_orderid'], 'transaction_id' => $record['transaction_id']])) {
+                if (sendAsyncPostRequest($url, ['id' => $record['id'], 'shop_orderid' => $record['shop_orderid'], 'transaction_id' => $record['transaction_id'], 'sig' => altapayAsyncSignature($record['id'])])) {
                     ++$resent;
                 }
             }

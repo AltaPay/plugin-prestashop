@@ -40,7 +40,16 @@ class AltapayAsyncProcessCallbacksFromGatewayModuleFrontController extends Modul
 
         $payment_module = Module::getInstanceByName('altapay');
 
-        $record_id = Tools::getValue('id');
+        $record_id = isset($_POST['id']) && is_scalar($_POST['id']) ? (string) $_POST['id'] : '';
+        $signature = isset($_POST['sig']) && is_string($_POST['sig']) ? $_POST['sig'] : '';
+
+        // Internal endpoint: only requests signed by this shop are processed
+        if ($record_id === '' || !hash_equals(altapayAsyncSignature($record_id), $signature)) {
+            PrestaShopLogger::addLog("$this->cron_msg_prefix rejected an unsigned request.", 3, null, $payment_module->name, $payment_module->id, true);
+            // 403 so a sender that fails the check treats the dispatch as failed and processes the callback itself
+            http_response_code(403);
+            exit('Invalid request');
+        }
 
         if (empty($record_id)) {
             $error = "$this->cron_msg_prefix not run, error: param 'id' is missing.";
