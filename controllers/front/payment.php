@@ -73,7 +73,7 @@ class AltapayPaymentModuleFrontController extends ModuleFrontController
             $sql = 'INSERT INTO `' . _DB_PREFIX_ . 'altapay_transaction` 
 				(id_cart, payment_form_url, unique_id, amount, terminal_name, date_add, token) VALUES ' .
                    "('" . (int) $cart->id . "', '" . pSQL($payment_form_url) . "', '" . pSQL($result['uniqueid']) . "', '"
-                   . pSQL($result['amount']) . "', '" . pSQL($terminal->remote_name) . "' , '" . pSQL(time()) . "', '')" .
+                   . pSQL($result['amount']) . "', '" . pSQL($terminal->remote_name) . "' , '" . pSQL(time()) . "', '" . pSQL($result['callbackToken']) . "')" .
                    ' ON DUPLICATE KEY UPDATE `amount` = ' . pSQL($result['amount']);
 
             Db::getInstance()->Execute($sql);

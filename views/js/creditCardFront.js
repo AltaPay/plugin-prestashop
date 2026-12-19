@@ -23,6 +23,45 @@ document.addEventListener('DOMContentLoaded', function (event) {
         }
     });
 
+    let onePageCheckoutSaveFailed = false;
+    
+    if (typeof prestashop !== 'undefined' && typeof prestashop.on === 'function') {
+        prestashop.on('handleError', function (data) {
+            if (data && data.eventType === 'opcSubmit') {
+                onePageCheckoutSaveFailed = true;
+            }
+        });
+    }
+
+    document.addEventListener('click', function (e) {
+        const payButton = e.target instanceof Element ? e.target.closest('#opc-pay-button') : null;
+        if (!payButton || payButton.disabled || typeof ApplePaySession === 'undefined' || !window.ps_onepagecheckout) {
+            return;
+        }
+
+        const terminalId = activeTerminalId();
+        if (!terminalId) {
+            return;
+        }
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        onApplePayButtonClicked(terminalId, true, true, saveOnePageCheckout);
+    }, true);
+
+    function saveOnePageCheckout() {
+        onePageCheckoutSaveFailed = false;
+
+        return window.ps_onepagecheckout.submitBeforePayment()
+            .then(function () {
+                return !onePageCheckoutSaveFailed
+                    && document.querySelector('.js-opc-validation-error, .is-invalid, [data-opc-field-error="1"]') === null;
+            })
+            .catch(function () {
+                return false;
+            });
+    }
+
     $("select.selectCreditCard").change(function () {
         var selectedCreditCard = $(this).children("option:selected").val();
         Cookies.set('selectedCreditCard', selectedCreditCard);
@@ -49,7 +88,7 @@ document.addEventListener('DOMContentLoaded', function (event) {
         return terminalId;
     }
     
-    function onApplePayButtonClicked(terminalId, createSession, beginSession) {
+    function onApplePayButtonClicked(terminalId, createSession, beginSession, prepareCheckout = () => Promise.resolve(true)) {
         if (!ApplePaySession) {
             return;
         }
@@ -85,6 +124,11 @@ document.addEventListener('DOMContentLoaded', function (event) {
             session = new ApplePaySession(3, request);
         }
         session.onvalidatemerchant = async event => {
+            if (!(await prepareCheckout())) {
+                session.abort();
+                return;
+            }
+
             // Call your own server to request a new merchant session.
             $.ajax({
                 url: cardwalleturl,

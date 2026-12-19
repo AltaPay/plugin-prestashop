@@ -49,7 +49,10 @@ return [
     // For more see: https://github.com/humbug/php-scoper#patchers
     'patchers' => [
         function (string $filePath, string $prefix, string $contents) {
-            // Change the contents here.
+            // Polyfill bootstraps must define global functions, so they must not live in the prefix namespace
+            if (preg_match('#/polyfill-[^/]+/bootstrap[^/]*\\.php$#', str_replace('\\', '/', $filePath))) {
+                return str_replace('namespace ' . $prefix . ';', '', $contents);
+            }
 
             return $contents;
         },

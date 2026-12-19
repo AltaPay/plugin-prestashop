@@ -117,6 +117,16 @@ be provided by AltaPay.
       ![altapay_cc_checkout_form.png](Docs/Configuration/prestashop_checkout_styling_form.png)
 
 
+## Order synchronization cron
+
+We recommend scheduling the order synchronization cron. It re-processes payment callbacks that were not finished, so every paid payment gets an order, and links orders to their AltaPay payment when that link is missing. Copy the line shown on the module configuration page into your cron tasks manager, for example:
+
+```
+*/5 * * * * curl -s "https://your-shop.com/module/altapay/cronsyncorderfromgateway?cron_token=YOUR_TOKEN"
+```
+
+The URL contains a security token (`cron_token`), so always copy the exact line from the module configuration page. **If you already scheduled this cron with the old URL (without `cron_token`), replace it with the new URL: the old URL no longer runs the synchronization.**
+
 ## Subscriptions
 
 AltaPay plugin is compatible with the [Subscription Products | Recurring Payments Module](https://addons.prestashop.com/en/recurring-payment-subscription/49381-subscription-products-recurring-payments.html) to accept recurring payments.
@@ -247,10 +257,10 @@ To create a new API user in your AltaPay account, please follow these steps:
 The new credentials can now be used as the API Username and API Password in your AltaPay settings.
 
 ## Supported versions
-- PrestaShop 1.6.x (requires PHP 7.0 or later)
-- Thirty Bees 1.5.x (requires PHP 7.2 or later)
-- PrestaShop 1.7.x (requires PHP 7.2 or later)
-- PrestaShop 8.x (requires PHP 7.2 or later)
+- PrestaShop 1.6.x (requires PHP 7.4 or later)
+- Thirty Bees 1.5.x (requires PHP 7.4 or later)
+- PrestaShop 1.7.x (requires PHP 7.4 or later)
+- PrestaShop 8.x (requires PHP 7.4 or later)
 - PrestaShop 9.x (requires PHP 8.1 or later)
 
 ## Plugin updates

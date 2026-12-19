@@ -24,13 +24,8 @@ class AltapayCallbackopenModuleFrontController extends ModuleFrontController
     public function postProcess()
     {
         $postData = getAltaPayCallbackData();
-        $checksum = !empty($postData['checksum']) ? $postData['checksum'] : '';
-        $terminal_name = getTransactionTerminalByUniqueId($postData['shop_orderid']);
-        $secret = Altapay_Models_Terminal::getTerminalSecretByRemoteName($terminal_name);
-
-        if (!empty($checksum) and !empty($secret) and calculateChecksum($postData, $secret) !== $checksum) {
-            exit('Invalid request');
-        }
+        // Authenticate before anything stateful happens
+        altapayAuthenticateCallback();
 
         $callback = new API\PHP\Altapay\Api\Ecommerce\Callback($postData);
         $response = $callback->call();
