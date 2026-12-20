@@ -922,12 +922,11 @@ function getTransactionTerminalByUniqueId($uniqueId)
 function altapayAuthenticateCallback()
 {
     $shopOrderId = isset($_POST['shop_orderid']) && is_string($_POST['shop_orderid']) ? $_POST['shop_orderid'] : '';
-    $row = $shopOrderId !== '' ? Db::getInstance()->getRow('SELECT terminal_name, token FROM `' . _DB_PREFIX_ . 'altapay_transaction` 
-    WHERE unique_id=\'' . pSQL($shopOrderId) . '\'') : false;
+    $sql = 'SELECT terminal_name, token FROM `' . _DB_PREFIX_ . 'altapay_transaction` WHERE unique_id=\'' . pSQL($shopOrderId) . '\'';
+    $row = $shopOrderId !== '' ? Db::getInstance()->getRow($sql) : false;
     $valid = false;
     if (!empty($row) && !empty($row['terminal_name'])) {
         $secret = Altapay_Models_Terminal::getTerminalSecretByRemoteName($row['terminal_name']);
-        // The per-order token is required for every callback; the checksum is required in addition when the terminal has a secret
         $callbackToken = (string) $row['token'];
         $orderToken = isset($_POST['transaction_info']['orderToken']) ? $_POST['transaction_info']['orderToken'] : null;
         $valid = $callbackToken !== '' && is_string($orderToken) && hash_equals($callbackToken, $orderToken);
@@ -1010,28 +1009,16 @@ function getAltaPayCallbackData()
         return $_POST;
     }
 
+    $keys = [
+        'shop_orderid', 'currency', 'type', 'embedded_window', 'amount', 'transaction_id', 'payment_id', 'nature',
+        'require_capture', 'payment_status', 'masked_credit_card', 'credit_card_masked_pan', 'blacklist_token',
+        'credit_card_token', 'status', 'checksum', 'cardholder_message_must_be_shown', 'merchant_error_message',
+        'error_message', 'xml',
+    ];
     $postData = [];
-
-    $postData['shop_orderid'] = (isset($_POST['shop_orderid']) ? $_POST['shop_orderid'] : false);
-    $postData['currency'] = (isset($_POST['currency']) ? $_POST['currency'] : false);
-    $postData['type'] = (isset($_POST['type']) ? $_POST['type'] : false);
-    $postData['embedded_window'] = (isset($_POST['embedded_window']) ? $_POST['embedded_window'] : false);
-    $postData['amount'] = (isset($_POST['amount']) ? $_POST['amount'] : false);
-    $postData['transaction_id'] = (isset($_POST['transaction_id']) ? $_POST['transaction_id'] : false);
-    $postData['payment_id'] = (isset($_POST['payment_id']) ? $_POST['payment_id'] : false);
-    $postData['nature'] = (isset($_POST['nature']) ? $_POST['nature'] : false);
-    $postData['require_capture'] = (isset($_POST['require_capture']) ? $_POST['require_capture'] : false);
-    $postData['payment_status'] = (isset($_POST['payment_status']) ? $_POST['payment_status'] : false);
-    $postData['masked_credit_card'] = (isset($_POST['masked_credit_card']) ? $_POST['masked_credit_card'] : false);
-    $postData['credit_card_masked_pan'] = (isset($_POST['credit_card_masked_pan']) ? $_POST['credit_card_masked_pan'] : false);
-    $postData['blacklist_token'] = (isset($_POST['blacklist_token']) ? $_POST['blacklist_token'] : false);
-    $postData['credit_card_token'] = (isset($_POST['credit_card_token']) ? $_POST['credit_card_token'] : false);
-    $postData['status'] = (isset($_POST['status']) ? $_POST['status'] : false);
-    $postData['checksum'] = (isset($_POST['checksum']) ? $_POST['checksum'] : false);
-    $postData['cardholder_message_must_be_shown'] = (isset($_POST['cardholder_message_must_be_shown']) ? $_POST['cardholder_message_must_be_shown'] : false);
-    $postData['merchant_error_message'] = (isset($_POST['merchant_error_message']) ? $_POST['merchant_error_message'] : false);
-    $postData['error_message'] = (isset($_POST['error_message']) ? $_POST['error_message'] : false);
-    $postData['xml'] = (isset($_POST['xml']) ? $_POST['xml'] : false);
+    foreach ($keys as $key) {
+        $postData[$key] = isset($_POST[$key]) ? $_POST[$key] : false;
+    }
 
     return $postData;
 }
