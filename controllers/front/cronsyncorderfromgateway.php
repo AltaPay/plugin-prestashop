@@ -30,14 +30,37 @@ class AltapayCronSyncOrderFromGatewayModuleFrontController extends ModuleFrontCo
     {
         parent::init();
 
+        // The URL is public: only callers that know the per-install token can run it or move the throttle
+        $cronToken = Tools::getValue('cron_token');
+        if (!is_string($cronToken) || !hash_equals(altapayGetCronToken(), $cronToken)) {
+            PrestaShopLogger::addLog('Order sync cron called with an invalid token.', 3, null, 'altapay', null, true);
+            exit('Done');
+        }
+
         if (Module::isEnabled('altapay')) {
             $payment_module = Module::getInstanceByName('altapay');
+
+            // One run at a time, and ignore calls that come less than 60 seconds after a run.
+            // The lock makes the check and the update of the last run time one atomic step.
+            $lockFileName = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'altapay_order_sync_cron.lock';
+            $lockFileHandle = lockCallback($lockFileName, false);
+            if ($lockFileHandle === false) {
+                exit('Done');
+            }
+            if (time() - (int) Configuration::get('ALTAPAY_ORDER_SYNC_LAST_RUN') < 60) {
+                unlockCallback($lockFileName, $lockFileHandle);
+                exit('Done');
+            }
+            Configuration::updateValue('ALTAPAY_ORDER_SYNC_LAST_RUN', time());
 
             if (!$this->checkCronPrerequisites()) {
                 $error = "$this->cron_msg_prefix not run, error: column 'is_processed_by_cron' does not exist in the 'altapay_transaction' table.";
                 PrestaShopLogger::addLog($error, 3, null, $payment_module->name, $payment_module->id, true);
-                exit($error);
+                unlockCallback($lockFileName, $lockFileHandle);
+                exit('Done');
             }
+
+            $total_callbacks_resent = $this->resendStaleCallbackRequests($payment_module);
 
             $total_orders_synced = $total_orders_missing_on_gateway = 0;
             $records_to_mark_as_processed = $records_to_mark_as_order_creation = $records = [];
@@ -63,7 +86,7 @@ class AltapayCronSyncOrderFromGatewayModuleFrontController extends ModuleFrontCo
                         }
 
                         // Check if order exists in PrestaShop
-                        $id_order = Order::getOrderByCartId((int) ($cart->id));
+                        $id_order = altapayGetOrderIdByCartId((int) ($cart->id));
 
                         if (!empty($id_order)) {
                             $orderDetail = new Order((int) $id_order);
@@ -116,13 +139,45 @@ class AltapayCronSyncOrderFromGatewayModuleFrontController extends ModuleFrontCo
             $msg .= "Total Order Synced: $total_orders_synced\n";
             $msg .= 'Total Order need to be created: ' . count($records_to_mark_as_order_creation) . "\n";
             $msg .= "Total Unique Ids Missing on Gateway: $total_orders_missing_on_gateway\n";
+            $msg .= "Total Stale Callbacks Re-sent: $total_callbacks_resent\n";
             PrestaShopLogger::addLog($msg, 1, null, $payment_module->name, $payment_module->id, true);
-            exit($msg);
+            unlockCallback($lockFileName, $lockFileHandle);
+            // The counts stay in the log; the caller is not authenticated
+            exit('Done');
         } else {
             $msg = "$this->cron_msg_prefix not run, AltaPay's Payment module not enabled.";
             PrestaShopLogger::addLog($msg, 3);
-            exit($msg);
+            exit('Done');
         }
+    }
+
+    /**
+     * Re-send stored 'ok' callbacks that are still unprocessed after 3 minutes (last 24 hours, 10 per run)
+     * to the async controller, so the order gets created.
+     *
+     * @return int number of callbacks re-sent
+     */
+    private function resendStaleCallbackRequests($payment_module)
+    {
+        $resent = 0;
+        try {
+            $query = 'SELECT id, shop_orderid, transaction_id FROM ' . _DB_PREFIX_ . "altapay_callback_requests
+                WHERE processing_status = 0 AND callback_type = 'ok'
+                AND created_at < (NOW() - INTERVAL 3 MINUTE) AND created_at > (NOW() - INTERVAL 1 DAY)
+                ORDER BY id LIMIT 10";
+            $records = Db::getInstance()->executeS($query);
+            $url = $this->context->link->getModuleLink($payment_module->name, 'asyncprocesscallbacksfromgateway');
+            foreach (empty($records) ? [] : $records as $record) {
+                PrestaShopLogger::addLog("$this->cron_msg_prefix re-sending unprocessed callback, record id: {$record['id']}, shop_orderid: {$record['shop_orderid']}", 2, null, $payment_module->name, $payment_module->id, true);
+                if (sendAsyncPostRequest($url, ['id' => $record['id'], 'shop_orderid' => $record['shop_orderid'], 'transaction_id' => $record['transaction_id'], 'sig' => altapayAsyncSignature($record['id'])])) {
+                    ++$resent;
+                }
+            }
+        } catch (Exception $e) {
+            PrestaShopLogger::addLog("$this->cron_msg_prefix could not re-send stale callbacks: {$e->getMessage()}", 3, null, $payment_module->name, $payment_module->id, true);
+        }
+
+        return $resent;
     }
 
     /**
@@ -137,6 +192,7 @@ class AltapayCronSyncOrderFromGatewayModuleFrontController extends ModuleFrontCo
             // Define the query
             $query = 'SELECT id, unique_id, id_cart FROM ' . _DB_PREFIX_ . 'altapay_transaction AS t 
         WHERE is_processed_by_cron = 0 AND is_cancelled != 1 AND NOT EXISTS ( SELECT 1 FROM ' . _DB_PREFIX_ . 'altapay_order AS o WHERE o.unique_id = t.unique_id )
+        ORDER BY EXISTS ( SELECT 1 FROM ' . _DB_PREFIX_ . 'orders AS od WHERE od.id_cart = t.id_cart ) DESC, t.id DESC
         LIMIT 10';
             // Get a reference to the database object
             $db = Db::getInstance();

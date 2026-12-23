@@ -29,13 +29,8 @@ class AltapayCallbackfailModuleFrontController extends ModuleFrontController
     public function postProcess()
     {
         $postData = getAltaPayCallbackData();
-        $checksum = !empty($postData['checksum']) ? $postData['checksum'] : '';
-        $terminal_name = getTransactionTerminalByUniqueId($postData['shop_orderid']);
-        $secret = Altapay_Models_Terminal::getTerminalSecretByRemoteName($terminal_name);
-
-        if (!empty($checksum) and !empty($secret) and calculateChecksum($postData, $secret) !== $checksum) {
-            exit('Invalid request');
-        }
+        // Authenticate before anything stateful happens
+        altapayAuthenticateCallback();
 
         // Create lock file name based on transaction_id so that it locks creation of current order only.
         // Locking prevents attempt to create order in PrestaShop if notification & ok callbacks get processed simultaneously.

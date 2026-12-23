@@ -99,7 +99,7 @@ function altapaySendAjaxResponse($controller, $value)
 function transactionInfo($transactionInfo = [])
 {
     $pluginName = 'altapay';
-    $pluginVersion = '5.1.0';
+    $pluginVersion = '5.1.1';
 
     // Transaction info
     $transactionInfo['ecomPlatform'] = 'PrestaShop';
@@ -917,6 +917,33 @@ function getTransactionTerminalByUniqueId($uniqueId)
 }
 
 /**
+ * Authenticates a payment callback (per-order token, plus checksum when the terminal has a secret) or exits.
+ */
+function altapayAuthenticateCallback()
+{
+    $shopOrderId = isset($_POST['shop_orderid']) && is_string($_POST['shop_orderid']) ? $_POST['shop_orderid'] : '';
+    $sql = 'SELECT terminal_name, token FROM `' . _DB_PREFIX_ . 'altapay_transaction` WHERE unique_id=\'' . pSQL($shopOrderId) . '\'';
+    $row = $shopOrderId !== '' ? Db::getInstance()->getRow($sql) : false;
+    $valid = false;
+    if (!empty($row) && !empty($row['terminal_name'])) {
+        $secret = Altapay_Models_Terminal::getTerminalSecretByRemoteName($row['terminal_name']);
+        $callbackToken = (string) $row['token'];
+        $orderToken = isset($_POST['transaction_info']['orderToken']) ? $_POST['transaction_info']['orderToken'] : null;
+        $valid = $callbackToken !== '' && is_string($orderToken) && hash_equals($callbackToken, $orderToken);
+        if ($valid && !empty($secret)) {
+            $checksum = isset($_POST['checksum']) ? $_POST['checksum'] : '';
+            $valid = is_string($checksum) && $checksum !== ''
+                && isset($_POST['amount'], $_POST['currency']) && is_string($_POST['amount']) && is_string($_POST['currency'])
+                && hash_equals(calculateChecksum($_POST, $secret), $checksum);
+        }
+    }
+    if (!$valid) {
+        PrestaShopLogger::addLog('Callback token validation failed!', 4, null, 'altapay', null, true);
+        exit('Invalid request');
+    }
+}
+
+/**
  * Calculate checksum for AltaPay request
  *
  * @param array $input_data
@@ -979,33 +1006,49 @@ function saveReconciliationDetails($response, $order)
 function getAltaPayCallbackData()
 {
     if (version_compare(_PS_VERSION_, '1.6.1.24', '>=')) {
-        return Tools::getAllValues();
+        return $_POST;
     }
 
+    $keys = [
+        'shop_orderid', 'currency', 'type', 'embedded_window', 'amount', 'transaction_id', 'payment_id', 'nature',
+        'require_capture', 'payment_status', 'masked_credit_card', 'credit_card_masked_pan', 'blacklist_token',
+        'credit_card_token', 'status', 'checksum', 'cardholder_message_must_be_shown', 'merchant_error_message',
+        'error_message', 'xml',
+    ];
     $postData = [];
-
-    $postData['shop_orderid'] = Tools::getValue('shop_orderid');
-    $postData['currency'] = Tools::getValue('currency');
-    $postData['type'] = Tools::getValue('type');
-    $postData['embedded_window'] = Tools::getValue('embedded_window');
-    $postData['amount'] = Tools::getValue('amount');
-    $postData['transaction_id'] = Tools::getValue('transaction_id');
-    $postData['payment_id'] = Tools::getValue('payment_id');
-    $postData['nature'] = Tools::getValue('nature');
-    $postData['require_capture'] = Tools::getValue('require_capture');
-    $postData['payment_status'] = Tools::getValue('payment_status');
-    $postData['masked_credit_card'] = Tools::getValue('masked_credit_card');
-    $postData['credit_card_masked_pan'] = Tools::getValue('credit_card_masked_pan');
-    $postData['blacklist_token'] = Tools::getValue('blacklist_token');
-    $postData['credit_card_token'] = Tools::getValue('credit_card_token');
-    $postData['status'] = Tools::getValue('status');
-    $postData['checksum'] = Tools::getValue('checksum');
-    $postData['cardholder_message_must_be_shown'] = Tools::getValue('cardholder_message_must_be_shown');
-    $postData['merchant_error_message'] = Tools::getValue('merchant_error_message');
-    $postData['error_message'] = Tools::getValue('error_message');
-    $postData['xml'] = Tools::getValue('xml');
+    foreach ($keys as $key) {
+        $postData[$key] = isset($_POST[$key]) ? $_POST[$key] : false;
+    }
 
     return $postData;
+}
+
+/**
+ * Signature for the internal request that triggers processing of a stored callback.
+ *
+ * @param int|string $recordId
+ *
+ * @return string
+ */
+function altapayAsyncSignature($recordId)
+{
+    return hash_hmac('sha256', 'altapay_async_' . (int) $recordId, _COOKIE_KEY_);
+}
+
+/**
+ * Random per-install token that protects the public order sync cron URL. Created on first use.
+ *
+ * @return string
+ */
+function altapayGetCronToken()
+{
+    $token = Configuration::get('ALTAPAY_CRON_TOKEN');
+    if (empty($token)) {
+        $token = bin2hex(random_bytes(16));
+        Configuration::updateValue('ALTAPAY_CRON_TOKEN', $token);
+    }
+
+    return $token;
 }
 
 /**
@@ -1115,6 +1158,22 @@ function redirectUserToCheckoutPaymentStep($lockFileName, $lockFileHandle)
 }
 
 /**
+ * Sets the cart, customer and currency in the Context, so validateOrder() hooks
+ * see them in callbacks that have no customer session.
+ *
+ * @param Cart $cart
+ *
+ * @return void
+ */
+function altapaySetOrderContext($cart)
+{
+    $context = Context::getContext();
+    $context->cart = $cart;
+    $context->customer = new Customer((int) $cart->id_customer);
+    $context->currency = new Currency((int) $cart->id_currency);
+}
+
+/**
  * @param $transaction
  * @param $amountPaid
  * @param $currencyPaid
@@ -1149,6 +1208,7 @@ function createOrder($transaction, $amountPaid, $currencyPaid, $cart, $orderStat
     $customer = new Customer((int) $cart->id_customer);
     $customerSecureKey = $customer->secure_key;
 
+    altapaySetOrderContext($cart);
     $module->validateOrder($cartID, $orderStatus, $amountPaid,
         $paymentMethod, null, null,
         (int) $currencyPaid, false, $customerSecureKey);
@@ -1476,13 +1536,23 @@ function setOrderStateIfNotExistInHistory($order, $order_state)
  */
 function refundOrReleaseTransactionByStatus($transaction)
 {
-    if (in_array($transaction->TransactionStatus, ['captured', 'bank_payment_finalized'], true)) {
+    $isRefund = in_array($transaction->TransactionStatus, ['captured', 'bank_payment_finalized'], true);
+    $action = $isRefund ? 'Refund' : 'Release';
+    $logPrefix = "$action of duplicate payment, transaction ID: {$transaction->TransactionId}, shop_orderid: {$transaction->ShopOrderId}, status: {$transaction->TransactionStatus}";
+    if ($isRefund) {
         $api = new API\PHP\Altapay\Api\Payments\RefundCapturedReservation(getAuth());
     } else {
         $api = new API\PHP\Altapay\Api\Payments\ReleaseReservation(getAuth());
     }
     $api->setTransaction($transaction->TransactionId);
-    $api->call();
+    try {
+        $response = $api->call();
+    } catch (Exception $e) {
+        PrestaShopLogger::addLog("$logPrefix failed: {$e->getMessage()}", 3, null, 'altapay', null, true);
+        throw $e;
+    }
+    $result = isset($response->Result) ? $response->Result : 'unknown';
+    PrestaShopLogger::addLog("$logPrefix, result: $result", strtolower($result) === 'success' ? 1 : 3, null, 'altapay', null, true);
 }
 
 /**
@@ -1555,7 +1625,7 @@ function saveTransactionData($result, $payment_form_url, $cartId, $terminalName)
     $sql = 'INSERT INTO `' . _DB_PREFIX_ . 'altapay_transaction`
 				(id_cart, payment_form_url, unique_id, amount, terminal_name, date_add, token) VALUES ' .
         "('" . (int) $cartId . "', '" . pSQL($payment_form_url) . "', '" . pSQL($result['uniqueid']) . "', '"
-        . pSQL($result['amount']) . "', '" . pSQL($terminalName) . "' , '" . pSQL(time()) . "', '')" .
+        . pSQL($result['amount']) . "', '" . pSQL($terminalName) . "' , '" . pSQL(time()) . "', '" . pSQL(isset($result['callbackToken']) ? $result['callbackToken'] : '') . "')" .
         ' ON DUPLICATE KEY UPDATE `amount` = ' . pSQL($result['amount']);
 
     Db::getInstance()->Execute($sql);
@@ -1640,6 +1710,8 @@ function createOrderOkCallback($postData, $record_id = null)
         }
         if (!hasFundedAmount($transaction) && !isAgreementSetupTransaction($transaction)) {
             markAltaPayCallbackRecord($record_id, 2);
+            // Details go to the log only; saveLogs also prints its message to the shopper
+            PrestaShopLogger::addLog("Order creation skipped, transaction ID: {$transaction->TransactionId}, shop_orderid: $shopOrderId, cart ID: {$cart->id}, status: {$transaction->TransactionStatus}", 3, null, 'altapay', $module->id, true);
             saveLogs('Order creation skipped because no amount is reserved or captured at AltaPay.');
             redirectUserToCheckoutPaymentStep($lockFileName, $lockFileHandle);
         }
@@ -1658,6 +1730,11 @@ function createOrderOkCallback($postData, $record_id = null)
             $cartLockFileHandle = lockCallback($cartLockFileName);
             $order_id = releaseDuplicatePayment($cart, $transaction);
             if (!empty($order_id)) {
+                // The order exists but its altapay_order row was never written (the request stopped in between)
+                $existingOrder = new Order((int) $order_id);
+                if (Validate::isLoadedObject($existingOrder) && $existingOrder->module === $module->name && empty(getAltapayOrderDetails($order_id))) {
+                    createAltapayOrder($response, $existingOrder, 'succeeded');
+                }
                 unlockCallback($cartLockFileName, $cartLockFileHandle);
                 unlockCallback($lockFileName, $lockFileHandle);
                 markAltaPayCallbackRecord($record_id);
@@ -1780,25 +1857,41 @@ function markAltaPayCallbackRecord($record_id, $status = 1)
  *
  * @param string $url the URL to send the POST request to
  * @param array $data The data to be sent in the POST request. This should be an associative array.
+ *
+ * @return bool true if the request reached the server; failed attempts are logged and retried once
  */
 function sendAsyncPostRequest($url, $data)
 {
-    // Initialize cURL session
-    $ch = curl_init();
+    for ($attempt = 1; $attempt <= 2; ++$attempt) {
+        // Initialize cURL session
+        $ch = curl_init();
 
-    // Configure cURL options
-    curl_setopt($ch, CURLOPT_URL, $url);
-    curl_setopt($ch, CURLOPT_POST, 1);
-    curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, false);
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 1);  // Connection timeout in seconds
-    curl_setopt($ch, CURLOPT_TIMEOUT, 1);  // Request timeout in seconds
+        // Configure cURL options
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_POST, 1);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 1);  // Connection timeout in seconds
+        curl_setopt($ch, CURLOPT_TIMEOUT, 1);  // Request timeout in seconds
 
-    // Execute the cURL request
-    curl_exec($ch);
+        // Execute the cURL request
+        curl_exec($ch);
+        $errorNumber = curl_errno($ch);
+        $error = curl_error($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $connected = curl_getinfo($ch, CURLINFO_PRETRANSFER_TIME) > 0;
 
-    // Close the cURL session
-    curl_close($ch);
+        // Close the cURL session
+        curl_close($ch);
+        // A timeout after connecting means the request was sent and is still being processed
+        if (($errorNumber === 0 && $httpCode < 400) || ($errorNumber === 28 && $connected)) {
+            return true;
+        }
+
+        PrestaShopLogger::addLog("Async request to $url failed (attempt $attempt of 2), " . ($error ?: "HTTP $httpCode") . ', data: ' . json_encode($data), 3, null, 'altapay', null, true);
+    }
+
+    return false;
 }
 
 /**

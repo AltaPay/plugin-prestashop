@@ -30,7 +30,7 @@ jobs:
         mask-aws-account-id: true
           
     # Checkout the repository to the GitHub Actions runner      
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v5
       with:
         repository: AltaPay/plugin-infrastructure
         token: ${{ secrets.ACCESS_TOKEN }}
@@ -120,13 +120,13 @@ jobs:
       run: echo "TEST_DIRECTORY=tests/integration-tests-1.6.1.x" >> "$GITHUB_ENV"
               
     # Run Cypress tests   
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v5
       with:
         ref: '${{env.TEST_BRANCH_NAME}}'
 
     - name: Create Cypress fixture config json
       id: create-json-2  # Second ID
-      uses: jsdaniell/create-json@v1.2.2
+      uses: jsdaniell/create-json@v1.2.4
       with:
         name: "config.json"
         json: '{"shopURL": "http://${{ needs.terraform.outputs.ip }}","adminURL": "http://${{ needs.terraform.outputs.ip }}/admin123","adminUsername": "${{secrets.CMS_ADMIN_EMAIL}}","adminPass": "${{secrets.CMS_ADMIN_PASS}}", "CC_TERMINAL_NAME": "${{secrets.CC_TERMINAL_NAME}}", "KLARNA_DKK_TERMINAL_NAME": "${{secrets.KLARNA_DKK_TERMINAL_NAME}}", "iDEAL_EUR_TERMINAL": "${{secrets.IDEAL_EUR_TERMINAL_NAME}}"}'
@@ -143,7 +143,7 @@ jobs:
       # after the test run completes
       # store screenshots
       # NOTE: screenshots will be generated only if E2E test failed
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v6
       if: failure() || true
       with:
         name: cypress-screenshots

@@ -20,13 +20,8 @@ class AltapayCallbackokModuleFrontController extends ModuleFrontController
     public function postProcess()
     {
         $postData = getAltaPayCallbackData();
-        $checksum = !empty($postData['checksum']) ? $postData['checksum'] : '';
-        $terminal_name = getTransactionTerminalByUniqueId($postData['shop_orderid']);
-        $secret = Altapay_Models_Terminal::getTerminalSecretByRemoteName($terminal_name);
-
-        if (!empty($checksum) and !empty($secret) and calculateChecksum($postData, $secret) !== $checksum) {
-            exit('Invalid request');
-        }
+        // Authenticate before anything stateful happens
+        altapayAuthenticateCallback();
 
         // Create lock file name based on transaction_id so that it locks creation of current order only.
         // Locking prevents attempt to create order in PrestaShop if notification & ok callbacks get processed simultaneously.
@@ -47,6 +42,12 @@ class AltapayCallbackokModuleFrontController extends ModuleFrontController
             $isChildOrder = isChildOrder($shopOrderId);
             $paymentType = $response->type;
             $transaction = getTransaction($response);
+
+            // The transaction in the XML must belong to the posted order id
+            if ((string) $transaction->ShopOrderId !== (string) $postData['shop_orderid']) {
+                unlockCallback($lockFileName, $lockFileHandle);
+                exit('Invalid request');
+            }
 
             // Load the cart
             $cart = getCartFromUniqueId($shopOrderId);
@@ -115,6 +116,11 @@ class AltapayCallbackokModuleFrontController extends ModuleFrontController
                 redirectUserToCheckoutPaymentStep($lockFileName, $lockFileHandle);
             }
 
+            // An earlier failed attempt on the same order id must not send the shopper to the cancel route
+            if (!empty($postData['status']) && $postData['status'] === 'succeeded'
+                && (hasFundedAmount($transaction) || isAgreementSetupTransaction($transaction))) {
+                updateTransactionStatus(pSQL($shopOrderId), pSQL(strtolower($response->Result)));
+            }
             // Check if an order exist, update it and redirect to success
             $order = $isChildOrder ? getChildOrderFromUniqueId($shopOrderId) : getOrderFromUniqueId($shopOrderId);
 
@@ -130,12 +136,12 @@ class AltapayCallbackokModuleFrontController extends ModuleFrontController
                 $record_id = saveAltaPayCallbackRequest($postData);
             }
             unlockCallback($lockFileName, $lockFileHandle);
-            if (!empty($record_id) && !$isChildOrder) {
-                sendAsyncPostRequest($this->context->link->getModuleLink($this->module->name, 'asyncprocesscallbacksfromgateway'), ['id' => $record_id, 'shop_orderid' => $postData['shop_orderid'], 'transaction_id' => $postData['transaction_id']]);
+            if (!empty($record_id) && !$isChildOrder
+                && sendAsyncPostRequest($this->context->link->getModuleLink($this->module->name, 'asyncprocesscallbacksfromgateway'), ['id' => $record_id, 'shop_orderid' => $postData['shop_orderid'], 'transaction_id' => $postData['transaction_id'], 'sig' => altapayAsyncSignature($record_id)])) {
                 $redirectUrl = $this->context->link->getModuleLink('altapay', 'callbackopenvalidate', ['order_id' => $postData['shop_orderid']]);
                 Tools::redirect($redirectUrl);
             }
-            createOrderOkCallback($postData);
+            createOrderOkCallback($postData, $record_id);
         } catch (API\PHP\Altapay\Exceptions\ClientException $e) {
             $message = $e->getResponse()->getBody();
         } catch (API\PHP\Altapay\Exceptions\ResponseHeaderException $e) {

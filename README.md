@@ -36,10 +36,10 @@ Integrates your PrestaShop web shop to the AltaPay payments gateway.
 </td></tr> </table>
 
 ## Compatibility
-- PrestaShop 1.6.x (requires PHP 7.0 or later)
-- Thirty Bees 1.5.x (requires PHP 7.2 or later)
-- PrestaShop 1.7.x (requires PHP 7.2 or later)
-- PrestaShop 8.x (requires PHP 7.2 or later)
+- PrestaShop 1.6.x (requires PHP 7.4 or later)
+- Thirty Bees 1.5.x (requires PHP 7.4 or later)
+- PrestaShop 1.7.x (requires PHP 7.4 or later)
+- PrestaShop 8.x (requires PHP 7.4 or later)
 - PrestaShop 9.x (requires PHP 8.1 or later)
 
 ## Code Analysis

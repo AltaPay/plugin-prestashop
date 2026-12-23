@@ -26,6 +26,10 @@ class AltapayCallbackformexternalModuleFrontController extends ModuleFrontContro
         $shopOrderId = $postData['shop_orderid'];
         $checksum = !empty($postData['checksum']) ? $postData['checksum'] : '';
         $terminal_name = getTransactionTerminalByUniqueId($shopOrderId);
+        // An unknown order id has no terminal and must not skip the checksum check
+        if (empty($terminal_name)) {
+            exit('Invalid request');
+        }
         $secret = Altapay_Models_Terminal::getTerminalSecretByRemoteName($terminal_name);
 
         if (!empty($secret) && (empty($checksum) || calculateChecksum($postData, $secret) !== $checksum)) {
